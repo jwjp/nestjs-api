@@ -1,6 +1,8 @@
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
+import { missingEmailSettings } from './common/auth/email-settings';
 import { utilities as WinstonUtilities, WinstonModule } from 'nest-winston';
 import * as winston from 'winston';
 import * as basicAuth from 'express-basic-auth';
@@ -81,6 +83,11 @@ async function bootstrap() {
         },
       },
     );
+  }
+
+  if (process.env.NODE_ENV === 'prod') {
+    const logger = new Logger('Config');
+    missingEmailSettings(process.env).forEach((text) => logger.warn(text));
   }
 
   await app.listen(Number(process.env.PORT) || 3000);

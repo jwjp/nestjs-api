@@ -111,6 +111,23 @@ CREATE TABLE IF NOT EXISTS migrations (id int NOT NULL AUTO_INCREMENT PRIMARY KE
 INSERT INTO migrations (timestamp, name) VALUES (1793976185388, 'Initial1793976185388');
 ```
 
+In `prod`, startup logs a warning while `PUBLIC_BASE_URL` or `PASSWORD_RESET_URL` is missing, because verification or password reset emails cannot be sent without them.
+
+### If Credentials May Have Leaked
+
+Use this after a database or log exposure, or when older logs may hold passwords or tokens.
+
+1. Replace all four `JWT_*_SECRET_KEY` values and restart. Every token issued so far stops working.
+2. End the stored sessions as well:
+
+   ```sql
+   UPDATE member SET tokenVersion = tokenVersion + 1, refreshToken = NULL;
+   ```
+
+3. Remove the affected logs: empty the files in `logs/` without deleting them (`truncate -s 0 logs/*.log`), because the running process keeps them open. Then delete the archived copies under `logs/` in the S3 bucket, including old object versions if versioning is on.
+4. Set `PASSWORD_RESET_URL` and ask members to set a new password through `POST /members/password/forgot`. Replacing the secrets does not change passwords.
+5. Replace other secrets the logs may contain, such as database, email, Slack and AWS credentials.
+
 ### Notes
 
 - Versions used: `nodejs-24`, `nestjs-12`, `typeorm-1`, `mysql-8.0`, `nginx-1.18.0`, `pm2-5.3.1`
