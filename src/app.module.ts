@@ -109,7 +109,8 @@ const jwtSecret = Joi.string()
         });
 
         if (error) {
-          throw error;
+          // The Joi error carries every variable, which the logger would print
+          throw new Error(`Invalid configuration: ${error.message}`);
         }
 
         return value;
