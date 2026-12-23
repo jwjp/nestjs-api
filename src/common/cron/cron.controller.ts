@@ -6,7 +6,8 @@ import { HealthCheck } from '@nestjs/terminus';
 import { SkipThrottle } from '@nestjs/throttler';
 import { HealthCheckService } from './health-check.service';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { PutObjectCommandOutput } from '@aws-sdk/client-s3';
+import { JobService } from '../jobs/job.service';
+import { JOB_UPLOAD_LOGS } from '../jobs/job.constants';
 
 @ApiTags('Cron')
 @Controller('cron')
@@ -14,6 +15,7 @@ export class CronController {
   constructor(
     private readonly cronService: CronService,
     private readonly healthCheckService: HealthCheckService,
+    private readonly jobService: JobService,
   ) {}
 
   /**
@@ -52,10 +54,10 @@ export class CronController {
    * Sends a Slack message and skips the file if it is over 10MB
    * Uploaded log files are auto-deleted via the S3 bucket's lifecycle rules
    *
-   * @return {Promise<PutObjectCommandOutput[]>} - S3 upload result
+   * @return {Promise<void>}
    */
   @Cron('0 0 1 * * *', { name: 'logHandling' })
-  async logHandling(): Promise<PutObjectCommandOutput[]> {
-    return await this.cronService.logHandling();
+  async logHandling(): Promise<void> {
+    await this.jobService.enqueue(JOB_UPLOAD_LOGS);
   }
 }

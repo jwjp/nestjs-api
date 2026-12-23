@@ -14,9 +14,14 @@ import { MenuController } from './menu.controller';
 import { MenuService } from './menu.service';
 import { BranchController } from './branch.controller';
 import { BranchService } from './branch.service';
+import { JobModule } from '../common/jobs/job.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Member, Menu, Branch]), JwtModule],
+  imports: [
+    TypeOrmModule.forFeature([Member, Menu, Branch]),
+    JwtModule,
+    JobModule,
+  ],
   controllers: [
     MemberAuthController,
     MemberController,

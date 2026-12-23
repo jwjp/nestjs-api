@@ -10,6 +10,7 @@ import {
   signUp,
   TestContext,
   TestMember,
+  waitFor,
 } from './support/test-app';
 
 const NEW_PASSWORD = 'N3w!Passw0rd99';
@@ -73,6 +74,7 @@ describe('Member administration (e2e)', () => {
         .set(...bearer(admin.token))
         .expect(200);
       expect(body.message).toHaveLength(10);
+      expect(body.total).toBeGreaterThanOrEqual(11);
       expect(body.message[0].password).toBeUndefined();
 
       const second = await ctx
@@ -81,6 +83,7 @@ describe('Member administration (e2e)', () => {
         .set(...bearer(admin.token))
         .expect(200);
       expect(second.body.message).toHaveLength(2);
+      expect(second.body.total).toBe(body.total);
       expect(second.body.message[0].id).not.toBe(body.message[0].id);
     });
   });
@@ -288,6 +291,13 @@ describe('Member administration (e2e)', () => {
         .set(...bearer(admin.token))
         .expect(200);
       expect(await stored(member.id)).toBeNull();
+      await waitFor(() =>
+        ctx.slack.some((text) =>
+          text.includes(
+            `${member.username}(${member.id}) member removed by member ${admin.id}`,
+          ),
+        ),
+      );
 
       await ctx
         .http()

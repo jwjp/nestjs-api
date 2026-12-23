@@ -1,5 +1,5 @@
-# Local development and e2e database:
-#   docker compose up -d db
+# Local development and e2e dependencies:
+#   docker compose up -d db redis
 # The API in a container as well (needs envs/.local.env):
 #   docker compose --profile api up --build
 services:
@@ -19,6 +19,17 @@ services:
       timeout: 5s
       retries: 30
 
+  redis:
+    image: redis:7-alpine
+    ports:
+      # 6380 on the host, same reason the database uses 3307
+      - '127.0.0.1:6380:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   api:
     profiles: [api]
     build: .
@@ -28,10 +39,14 @@ services:
       DB_HOST: db
       DB_PORT: 3306
       DB_MIGRATIONS_RUN: 'true'
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
     ports:
       - '127.0.0.1:3000:3000'
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
 volumes:

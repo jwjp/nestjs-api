@@ -51,7 +51,14 @@ import { Branch } from './entities/branch.entity';
 import { SlackService } from '../common/chat/slack.service';
 import { EmailService } from '../common/chat/email.service';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { RolesEnum } from '../common/auth/roles.enum';
+import {
+  JOB_MEMBER_REMOVED,
+  MemberRemovedJob,
+} from '../common/jobs/job.constants';
+import { JobService } from '../common/jobs/job.service';
+import { DomainEvents } from '../common/realtime/domain-events';
 import { canCompleteEmailValidation, changesEmail } from './email-validation';
 import {
   buildValidationEmail,
@@ -70,6 +77,8 @@ export class MemberService {
     private readonly configService: ConfigService,
     private readonly emailService: EmailService,
     private readonly slackService: SlackService,
+    private readonly events: EventEmitter2,
+    private readonly jobService: JobService,
     @Inject(Logger) private readonly logger: LoggerService,
   ) {}
 
@@ -376,7 +385,7 @@ export class MemberService {
 
     // Up to the {limit}th item
     // Member list
-    const memberList: Member[] = await this.memberRepository.find({
+    const [memberList, total] = await this.memberRepository.findAndCount({
       withDeleted: false,
       skip: offset,
       take: memberListPageDto.perPage,
@@ -386,6 +395,7 @@ export class MemberService {
     const memberListResponseDto: MemberListResponseDto =
       new MemberListResponseDto();
     memberListResponseDto.message = memberList;
+    memberListResponseDto.total = total;
 
     return memberListResponseDto;
   }
@@ -404,7 +414,7 @@ export class MemberService {
 
     // Up to the {limit}th item
     // Member list
-    const memberList: Member[] = await this.memberRepository.find({
+    const [memberList, total] = await this.memberRepository.findAndCount({
       where: {
         deletedAt: Not(IsNull()),
       },
@@ -417,6 +427,7 @@ export class MemberService {
     const memberListResponseDto: MemberListResponseDto =
       new MemberListResponseDto();
     memberListResponseDto.message = memberList;
+    memberListResponseDto.total = total;
 
     return memberListResponseDto;
   }
@@ -457,6 +468,7 @@ export class MemberService {
       updateMemberDto.menuIds !== undefined;
     const branchIds = updateMemberDto.branchIds ?? [];
     const menuIds = updateMemberDto.menuIds ?? [];
+    const passwordChanged = Boolean(updateMemberDto.password);
 
     if (updateMemberDto.password) {
       updateMemberDto.password = await bcrypt.hash(
@@ -578,6 +590,15 @@ export class MemberService {
       // Commit the transaction
       await queryRunner.commitTransaction();
 
+      if (passwordChanged) {
+        this.events.emit(DomainEvents.sessionRevoked, { memberId: member.id });
+      }
+      if (shouldUpdateAuthority) {
+        this.events.emit(DomainEvents.authorityUpdated, {
+          memberId: member.id,
+        });
+      }
+
       // Build the DTO used for the Swagger docs
       const updateMemberResponseDto: UpdateMemberResponseDto =
         new UpdateMemberResponseDto();
@@ -643,6 +664,13 @@ export class MemberService {
       { role: updateMemberRoleDto.role },
     );
 
+    if (result.affected) {
+      this.events.emit(DomainEvents.memberRole, {
+        memberId: member.id,
+        role: updateMemberRoleDto.role,
+      });
+    }
+
     // Build the DTO used for the Swagger docs
     const updateMemberResponseDto: UpdateMemberResponseDto =
       new UpdateMemberResponseDto();
@@ -697,7 +725,19 @@ export class MemberService {
     );
 
     if (result.affected > 0) {
-      this.notifyMemberRemoved(member, requesterId);
+      this.events.emit(DomainEvents.sessionRevoked, { memberId: member.id });
+      this.events.emit(DomainEvents.memberRemoved, {
+        memberId: member.id,
+        requesterId,
+      });
+      const job: MemberRemovedJob = {
+        memberId: member.id,
+        username: member.username,
+        requesterId,
+      };
+      await this.jobService.enqueue(JOB_MEMBER_REMOVED, job).catch((error) => {
+        this.logger.error('Member removal job failed to enqueue', error?.stack);
+      });
     }
 
     // Build the DTO used for the Swagger docs
@@ -709,11 +749,12 @@ export class MemberService {
   }
 
   /**
-   * The removal already happened, so a failed notification is only logged
+   * The removal already happened, so a failed notification is only logged.
+   * The queue worker calls this after the request has returned.
    */
-  private notifyMemberRemoved(member: Member, requesterId: number): void {
+  async deliverMemberRemoved(job: MemberRemovedJob): Promise<void> {
     const appName = this.configService.get<string>('APP_NAME');
-    const text = `${member.username}(${member.id}) member removed by member ${requesterId}`;
+    const text = `${job.username}(${job.memberId}) member removed by member ${job.requesterId}`;
     const adminEmail = this.configService.get<string>('ADMIN_EMAIL');
 
     const notifications: Promise<unknown>[] = [

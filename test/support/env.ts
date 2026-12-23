@@ -10,6 +10,8 @@ Object.assign(process.env, {
   DB_ENTITIES: 'src/**/*.entity.ts',
   DB_CHARSET: 'utf8mb4_unicode_ci',
   DB_MIGRATIONS_RUN: 'true',
+  REDIS_HOST: process.env.E2E_REDIS_HOST ?? '127.0.0.1',
+  REDIS_PORT: process.env.E2E_REDIS_PORT ?? '6379',
   THROTTLE_LIMIT: '100000',
   AUTH_THROTTLE_LIMIT: '100000',
   JWT_ACCESS_SECRET_KEY: 'e2e-access-secret',

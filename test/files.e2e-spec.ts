@@ -28,7 +28,7 @@ describe('Files (e2e)', () => {
     ]);
 
     const member = await signUp(ctx);
-    const menu = await createMenu(ctx);
+    const menu = await createMenu(ctx, '/files');
     await ctx
       .http()
       .patch(`/members/${member.id}`)
@@ -156,6 +156,20 @@ describe('Files (e2e)', () => {
       await upload(accessToken, branch.id).expect(403);
     });
 
+    it('blocks a member granted a different menu', async () => {
+      const member = await signUp(ctx);
+      const menu = await createMenu(ctx, '/other-menu');
+      await ctx
+        .http()
+        .patch(`/members/${member.id}`)
+        .set(...bearer(admin.token))
+        .send({ branchIds: [branch.id], menuIds: [menu.id] })
+        .expect(200);
+      const { accessToken } = await logIn(ctx, member);
+      const { body } = await upload(accessToken, branch.id).expect(403);
+      expect(body.message.error).toBe('이 메뉴에 대한 권한이 없습니다.');
+    });
+
     it('needs a token', async () => {
       await ctx.http().get(`/files?branch=${branch.id}`).expect(401);
     });
@@ -202,6 +216,7 @@ describe('Files (e2e)', () => {
         .set(...bearer(memberToken))
         .expect(200);
       expect(body.message).toHaveLength(1);
+      expect(body.total).toBeGreaterThanOrEqual(1);
       expect(body.message[0].id).toBe(file.id);
     });
 

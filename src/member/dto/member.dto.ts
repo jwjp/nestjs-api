@@ -302,6 +302,7 @@ export class MemberListResponseDto extends PartialType(ResponseDto) {
   request: string;
   timestamp: string;
   message: Member[];
+  total?: number;
 }
 
 /**

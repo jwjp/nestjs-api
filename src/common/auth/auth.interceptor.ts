@@ -13,6 +13,10 @@ export class AuthInterceptor implements NestInterceptor {
     context: ExecutionContext,
     next: CallHandler,
   ): Observable<ResponseDto> {
+    if (context.getType() !== 'http') {
+      return next.handle();
+    }
+
     const { method, url } = context.getArgByIndex(0); // IncomingMessage
     const { statusCode } = context.getArgByIndex(1); // ServerResponse
 
@@ -29,6 +33,9 @@ export class AuthInterceptor implements NestInterceptor {
           timestamp: new Date().toString(),
           message: data?.message ?? data,
         };
+        if (typeof data?.total === 'number') {
+          responseBody.total = data.total;
+        }
 
         return responseBody;
       }),

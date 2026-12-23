@@ -8,7 +8,7 @@ Requires Node.js 24.9 or newer and Docker.
 
 ```bash
 cp .env.example envs/.local.env   # create the envs folder first
-docker compose up -d db
+docker compose up -d db redis
 npm ci
 npm run build
 npm run start:local
@@ -28,11 +28,11 @@ To run the API in a container instead, use `docker compose --profile api up --bu
 
 ```bash
 npm test             # unit tests
-docker compose up -d db
-npm run test:e2e     # the real application and MySQL, with email, Slack and S3 replaced
+docker compose up -d db redis
+npm run test:e2e     # the real application, MySQL and Redis, with email, Slack and S3 replaced
 ```
 
-The e2e run drops and recreates the `api_e2e` schema through the migrations. Set `E2E_DB_HOST`, `E2E_DB_PORT`, `E2E_DB_USERNAME` and `E2E_DB_PASSWORD` to use another server.
+The e2e run drops and recreates the `api_e2e` schema through the migrations. Set `E2E_DB_HOST`, `E2E_DB_PORT`, `E2E_DB_USERNAME` and `E2E_DB_PASSWORD` to use another server. E2e Redis defaults to `127.0.0.1:6379`. This compose file publishes Redis on `6380`, so a local e2e run needs `E2E_REDIS_PORT=6380`.
 
 ### Authentication and Authority
 
@@ -43,7 +43,7 @@ The e2e run drops and recreates the `api_e2e` schema through the migrations. Set
 | Email verification | Only records `emailValidateAt`. It does not grant anything by itself. |
 | Roles | Set with `PATCH /members/:id/role` by an administrator. Only a verified member can become an administrator, and nobody can change their own role or remove themselves. |
 | Branch authority | `AuthorityService.assertBranchAccess` limits regular members to their granted branches. The file API uses it and rejects a branch that was removed. Call it the same way from new branch-scoped services. |
-| Menu authority | Stored and returned by `GET /members/me` for building navigation, but not enforced by the API, because menus do not map to routes yet. |
+| Menu authority | A route marked with `MenuLink` requires a live menu with that link. `GET/POST/DELETE /files` uses `/files`. Administrators skip the check. Other routes still return the menus from `GET /members/me` and do not require one. |
 
 ### Installed Packages
 
@@ -61,11 +61,16 @@ The e2e run drops and recreates the `api_e2e` schema through the migrations. Set
 | Documentation     | `@nestjs/swagger`                                                                    |
 | Security          | `express-basic-auth`, `helmet`, `@nestjs/throttler`                                  |
 | Caching           | `@nestjs/cache-manager`, `cache-manager`                                             |
+| Redis             | `ioredis`, `bullmq`                                                                  |
+| Realtime          | `@nestjs/websockets`, `@nestjs/platform-socket.io`, `socket.io`, `@nestjs/event-emitter` |
 
-### Backlog
+### Redis and WebSocket
 
-1. Redis (Queues, Rate Limiting, Caching)
-2. WebSocket (ws/socket.io)
+Redis is required. It stores the shared rate-limit counters, the short HTTP cache for unauthenticated GET requests, and the background jobs. The daily log upload and the member-removal notification run on that queue in this process.
+
+List responses keep the page in `message` and add `total` for the whole result.
+
+A Socket.IO client connects to the default namespace with `auth: { token }` set to an access token. The same rules as HTTP apply: the signature, the member, and `tokenVersion` must match. The socket joins `member:{id}`, and an administrator also joins `admins`. Events are `session.revoked`, `member.role`, `authority.updated`, `file.uploaded` (to that member) and `member.removed` (to administrators). Payloads contain ids and counts, not secrets.
 
 ### Structure
 
@@ -79,7 +84,10 @@ The e2e run drops and recreates the `api_e2e` schema through the migrations. Set
     │   ├── auth  # authentication, authorization, security, exception filters
     │   ├── chat  # mail, Slack
     │   ├── cron  # scheduling, health checks
-    │   └── file  # file upload, download, deletion on S3
+    │   ├── file  # file upload, download, deletion on S3
+    │   ├── jobs  # background queue
+    │   ├── realtime  # Socket.IO events
+    │   └── redis  # shared Redis connection and rate-limit storage
     ├── database  # TypeORM data source and migrations
     └── member    # member, menu, branch, authority CRUD
 ```
@@ -130,7 +138,7 @@ Use this after a database or log exposure, or when older logs may hold passwords
 
 ### Notes
 
-- Versions used: `nodejs-24`, `nestjs-12`, `typeorm-1`, `mysql-8.0`, `nginx-1.18.0`, `pm2-5.3.1`
+- Versions used: `nodejs-24`, `nestjs-12`, `typeorm-1`, `mysql-8.0`, `redis-7`, `nginx-1.18.0`, `pm2-5.3.1`
 - Uses the packages recommended by the [official documentation](https://docs.nestjs.com/)
 - [@nestjs/terminus](https://docs.nestjs.com/recipes/terminus)
 - [@nestjs/axios](https://docs.nestjs.com/techniques/http-module)
@@ -151,6 +159,7 @@ Use this after a database or log exposure, or when older logs may hold passwords
 ### Production Environment
 - Server: AWS EC2 (Ubuntu 22.04.4 LTS)
 - DB: AWS RDS (MySQL 8.0.35)
+- Redis: required by rate limits, the HTTP cache, and background jobs
 - Web server: nginx/1.18.0, pm2/5.3.1
   - nginx configuration (HTTPS termination is configured on the 443 listener of the AWS load balancer)
     - ```

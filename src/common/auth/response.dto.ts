@@ -29,6 +29,12 @@ export class ResponseDto {
    * Response message
    */
   message: object;
+
+  /**
+   * Total rows when the message is one page of a list
+   * @example 42
+   */
+  total?: number;
 }
 
 export class ResponseErrorDto extends OmitType(ResponseDto, ['message']) {

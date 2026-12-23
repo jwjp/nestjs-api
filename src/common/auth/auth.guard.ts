@@ -24,6 +24,11 @@ export class AuthGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    // Socket connections authenticate in EventsGateway
+    if (context.getType() !== 'http') {
+      return true;
+    }
+
     // Check the isPublic decorator
     const isPublic = this.reflector.getAllAndOverride<boolean>(PUBLIC_KEY, [
       context.getHandler(),

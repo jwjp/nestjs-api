@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { extname } from 'path';
@@ -24,6 +25,7 @@ import {
 } from './dto/file.dto';
 import { File } from './entities/file.entity';
 import { FileStorageEnum } from './file.enum';
+import { DomainEvents } from '../realtime/domain-events';
 import { S3Service } from './s3.service';
 
 @Injectable()
@@ -36,6 +38,7 @@ export class FileService {
     private readonly branchService: BranchService,
     private readonly authorityService: AuthorityService,
     private readonly s3Service: S3Service,
+    private readonly events: EventEmitter2,
   ) {}
 
   /**
@@ -104,11 +107,18 @@ export class FileService {
         : { url: '', result: false };
     });
 
-    await this.fileRepository.save(
-      uploads
-        .filter((_, index) => settled[index].status === 'fulfilled')
-        .map(({ row }) => row),
+    const saved = uploads.filter(
+      (_, index) => settled[index].status === 'fulfilled',
     );
+    await this.fileRepository.save(saved.map(({ row }) => row));
+
+    if (saved.length) {
+      this.events.emit(DomainEvents.fileUploaded, {
+        memberId: member.id,
+        branchId,
+        uploaded: saved.length,
+      });
+    }
 
     const uploadS3FilesResponse = new UploadS3FilesResponse();
     uploadS3FilesResponse.message = results;
@@ -128,13 +138,16 @@ export class FileService {
     await this.authorityService.assertBranchAccess(member, branch);
     await this.assertLiveBranch(branch);
 
-    const fileListResponseDto = new FileListResponseDto();
-    fileListResponseDto.message = await this.fileRepository.find({
+    const [fileList, total] = await this.fileRepository.findAndCount({
       where: { branchId: branch },
       order: { id: 'DESC' },
       skip: perPage * (page - 1),
       take: perPage,
     });
+
+    const fileListResponseDto = new FileListResponseDto();
+    fileListResponseDto.message = fileList;
+    fileListResponseDto.total = total;
 
     return fileListResponseDto;
   }
