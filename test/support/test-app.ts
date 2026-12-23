@@ -102,7 +102,33 @@ export async function createTestApp(): Promise<TestContext> {
     mails,
     slack,
     s3,
-    close: () => app.close(),
+    close: async () => {
+      const dataSource = app.get(DataSource);
+      await app.close();
+      if (dataSource.isInitialized) {
+        await dataSource.destroy();
+      }
+      // mysql2 can leave the socket open after the pool reports it has ended
+      const ports = new Set(
+        [process.env.DB_PORT, process.env.REDIS_PORT]
+          .map((port) => Number(port))
+          .filter((port) => port > 0),
+      );
+      const handles =
+        (
+          process as unknown as {
+            _getActiveHandles?: () => Array<{
+              remotePort?: number;
+              destroy?: () => void;
+            }>;
+          }
+        )._getActiveHandles?.() ?? [];
+      for (const handle of handles) {
+        if (handle.remotePort && ports.has(handle.remotePort)) {
+          handle.destroy?.();
+        }
+      }
+    },
   };
 }
 

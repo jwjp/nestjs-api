@@ -10,6 +10,5 @@
   "globalSetup": "<rootDir>/test/support/global-setup.ts",
   "setupFiles": ["<rootDir>/test/support/env.ts"],
   "maxWorkers": 1,
-  "testTimeout": 30000,
-  "forceExit": true
+  "testTimeout": 30000
 }

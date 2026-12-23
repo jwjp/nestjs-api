@@ -8,6 +8,9 @@ import { SlackService } from '../chat/slack.service';
 import { S3Service } from '../file/s3.service';
 import { JobModule } from '../jobs/job.module';
 
+// The worker process would enqueue the daily log job a second time.
+const servesHttp = process.env.JOBS_PROCESS !== 'worker';
+
 @Module({
   imports: [
     ScheduleModule.forRoot(),
@@ -15,6 +18,6 @@ import { JobModule } from '../jobs/job.module';
     JobModule,
   ],
   providers: [CronService, SlackService, HealthCheckService, S3Service],
-  controllers: [CronController],
+  controllers: servesHttp ? [CronController] : [],
 })
 export class CronModule {}

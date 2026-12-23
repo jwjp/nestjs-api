@@ -3,42 +3,14 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
 import { missingEmailSettings } from './common/auth/email-settings';
-import { utilities as WinstonUtilities, WinstonModule } from 'nest-winston';
-import * as winston from 'winston';
+import { createAppLogger } from './logger';
 import * as basicAuth from 'express-basic-auth';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { NestExpressApplication } from '@nestjs/platform-express';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
-    logger: WinstonModule.createLogger({
-      format: winston.format.combine(
-        winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
-        WinstonUtilities.format.nestLike('API', {
-          colors: true,
-          prettyPrint: true,
-        }),
-      ),
-      transports: [
-        // Console output
-        new winston.transports.Console({
-          // level: silly < debug < verbose < http < info < warn < error
-          level: process.env.NODE_ENV === 'prod' ? 'warn' : 'debug',
-        }),
-        // Error log
-        new winston.transports.File({
-          filename: 'logs/error.log',
-          level: 'error',
-          format: winston.format.uncolorize(),
-        }),
-        // Combined log
-        new winston.transports.File({
-          filename: 'logs/combined.log',
-          level: 'debug',
-          format: winston.format.uncolorize(),
-        }),
-      ],
-    }),
+    logger: createAppLogger('API'),
   });
 
   configureApp(app);

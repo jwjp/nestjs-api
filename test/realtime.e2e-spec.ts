@@ -84,4 +84,25 @@ describe('Realtime (e2e)', () => {
     await expect(revoked).resolves.toEqual({ memberId: member.id });
     socket.close();
   });
+
+  it('answers session.check and closes it after logout', async () => {
+    const member = await signUp(ctx);
+    const { accessToken } = await logIn(ctx, member);
+    const socket = await connect(accessToken);
+
+    await expect(
+      socket.timeout(5000).emitWithAck('session.check'),
+    ).resolves.toEqual({ memberId: member.id, role: 'user' });
+
+    await ctx
+      .http()
+      .post('/members/logout')
+      .set(...bearer(accessToken))
+      .expect(200);
+
+    await expect(
+      socket.timeout(5000).emitWithAck('session.check'),
+    ).rejects.toThrow();
+    socket.close();
+  });
 });
