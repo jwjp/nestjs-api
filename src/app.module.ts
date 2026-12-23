@@ -138,15 +138,23 @@ const jwtSecret = Joi.string()
       database: process.env.DB_SCHEMA,
       entities: [process.env.DB_ENTITIES],
       migrations: [join(__dirname, 'database', 'migrations', '*.{js,ts}')],
-      migrationsRun: process.env.DB_MIGRATIONS_RUN === 'true',
+      // The worker shares the database and must not migrate or sync it
+      migrationsRun:
+        process.env.JOBS_PROCESS !== 'worker' &&
+        process.env.DB_MIGRATIONS_RUN === 'true',
       charset: process.env.DB_CHARSET,
       // Never alter a production schema automatically
       synchronize:
+        process.env.JOBS_PROCESS !== 'worker' &&
         ['local', 'dev'].includes(process.env.NODE_ENV) &&
         process.env.DB_MIGRATIONS_RUN !== 'true',
       timezone: '+09:00',
       logger: new TypeOrmLogger('all'),
       maxQueryExecutionTime: 1000,
+      // A keepalive socket from mysql2 can outlive the pool in tests
+      ...(process.env.NODE_ENV === 'test'
+        ? { extra: { enableKeepAlive: false } }
+        : {}),
     }),
     RedisModule,
     ThrottlerModule.forRootAsync({

@@ -12,9 +12,10 @@ docker compose up -d db redis
 npm ci
 npm run build
 npm run start:local
+npm run start:worker   # second terminal; consumes the jobs queue
 ```
 
-The API runs on port 3000, and the Swagger docs are at `/docs` in `local` and `dev`.
+The API runs on port 3000, and the Swagger docs are at `/docs` in `local` and `dev`. Background jobs stay in Redis until the worker process is running.
 
 The first administrator is set directly in the database:
 
@@ -66,11 +67,11 @@ The e2e run drops and recreates the `api_e2e` schema through the migrations. Set
 
 ### Redis and WebSocket
 
-Redis is required. It stores the shared rate-limit counters, the short HTTP cache for unauthenticated GET requests, and the background jobs. The daily log upload and the member-removal notification run on that queue in this process.
+Redis is required. It stores the shared rate-limit counters, the short HTTP cache for unauthenticated GET requests, and the background jobs. The API process only adds jobs. `npm run start:worker` (and the `nestjs-worker` PM2 app) runs the consumer. Tests run that consumer in the same process. The daily log upload and the member-removal notification use this queue.
 
 List responses keep the page in `message` and add `total` for the whole result.
 
-A Socket.IO client connects to the default namespace with `auth: { token }` set to an access token. The same rules as HTTP apply: the signature, the member, and `tokenVersion` must match. The socket joins `member:{id}`, and an administrator also joins `admins`. Events are `session.revoked`, `member.role`, `authority.updated`, `file.uploaded` (to that member) and `member.removed` (to administrators). Payloads contain ids and counts, not secrets.
+A Socket.IO client connects to the default namespace with `auth: { token }` set to an access token. The same rules as HTTP apply: the signature, the member, and `tokenVersion` must match. The socket joins `member:{id}`, and an administrator also joins `admins`. The client emits `session.check` and receives `{ memberId, role }`. A logout, password change, or removal makes that call fail and closes the socket. Server events are `session.revoked`, `member.role`, `authority.updated`, `file.uploaded` (to that member) and `member.removed` (to administrators). Payloads contain ids and counts, not secrets.
 
 ### Structure
 
@@ -85,7 +86,7 @@ A Socket.IO client connects to the default namespace with `auth: { token }` set 
     │   ├── chat  # mail, Slack
     │   ├── cron  # scheduling, health checks
     │   ├── file  # file upload, download, deletion on S3
-    │   ├── jobs  # background queue
+    │   ├── jobs  # background queue and its consumer
     │   ├── realtime  # Socket.IO events
     │   └── redis  # shared Redis connection and rate-limit storage
     ├── database  # TypeORM data source and migrations
@@ -100,7 +101,7 @@ A Socket.IO client connects to the default namespace with `auth: { token }` set 
 | nest g res common/sample --no-spec            | Creates the src/common/sample folder and generates CRUD plus entities/dto folders, without test files |
 | nest g f common/sample --no-spec              | Generates sample.filter.ts (without a test file) inside the existing src/common/sample folder |
 | nest g f common/sample/test --no-spec --flat  | Generates test.filter.ts (without a test file) inside the existing src/common/sample folder |
-| pm2 start ecosystem.config.js                 | Runs `dist/main.js` with `NODE_ENV=prod` [(see options)](https://pm2.keymetrics.io/docs/usage/quick-start/) |
+| pm2 start ecosystem.config.js                 | Runs `dist/main.js` and `dist/worker.js` with `NODE_ENV=prod` [(see options)](https://pm2.keymetrics.io/docs/usage/quick-start/) |
 | NODE_ENV=local npm run migration:generate -- src/database/migrations/Name | Generates a migration from entity changes |
 | NODE_ENV=local npm run migration:run          | Applies pending migrations |
 | NODE_ENV=local npm run migration:revert       | Reverts the latest migration |
@@ -159,7 +160,7 @@ Use this after a database or log exposure, or when older logs may hold passwords
 ### Production Environment
 - Server: AWS EC2 (Ubuntu 22.04.4 LTS)
 - DB: AWS RDS (MySQL 8.0.35)
-- Redis: required by rate limits, the HTTP cache, and background jobs
+- Redis: required by rate limits, the HTTP cache, and background jobs. PM2 also starts `nestjs-worker`, which is the only process that runs those jobs
 - Web server: nginx/1.18.0, pm2/5.3.1
   - nginx configuration (HTTPS termination is configured on the 443 listener of the AWS load balancer)
     - ```

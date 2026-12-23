@@ -1,18 +1,22 @@
-import { Logger, OnModuleDestroy } from '@nestjs/common';
+import { Logger, OnModuleDestroy, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OnEvent } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
+  ConnectedSocket,
   OnGatewayInit,
+  SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
+  WsException,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Repository } from 'typeorm';
 import { RolesEnum } from '../auth/roles.enum';
 import { corsOrigin } from '../../app.setup';
 import { Member } from '../../member/entities/member.entity';
+import { WsMemberGuard } from './ws-member.guard';
 import {
   AuthorityUpdatedEvent,
   DomainEvents,
@@ -21,6 +25,12 @@ import {
   MemberRoleEvent,
   SessionRevokedEvent,
 } from './domain-events';
+
+interface AdmittedMember {
+  id: number;
+  role: string;
+  tokenVersion: number;
+}
 
 @WebSocketGateway({
   cors: {
@@ -79,10 +89,39 @@ export class EventsGateway implements OnGatewayInit, OnModuleDestroy {
       throw new Error('unauthorized');
     }
 
+    const admitted: AdmittedMember = {
+      id: member.id,
+      role: member.role,
+      tokenVersion: member.tokenVersion,
+    };
+    socket.data.member = admitted;
     await socket.join(`member:${member.id}`);
     if (member.role === RolesEnum.admin) {
       await socket.join('admins');
     }
+  }
+
+  /**
+   * The client asks whether this socket still matches the member row.
+   * A logout, password change, or removal closes the socket.
+   */
+  @UseGuards(WsMemberGuard)
+  @SubscribeMessage('session.check')
+  async sessionCheck(
+    @ConnectedSocket() socket: Socket,
+  ): Promise<{ memberId: number; role: string }> {
+    const admitted = socket.data.member as AdmittedMember;
+    const member = await this.memberRepository.findOne({
+      select: { id: true, role: true, tokenVersion: true },
+      where: { id: admitted.id },
+    });
+
+    if (!member || member.tokenVersion !== admitted.tokenVersion) {
+      socket.disconnect(true);
+      throw new WsException('unauthorized');
+    }
+
+    return { memberId: member.id, role: member.role };
   }
 
   @OnEvent(DomainEvents.sessionRevoked)

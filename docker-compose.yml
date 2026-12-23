@@ -1,6 +1,6 @@
 # Local development and e2e dependencies:
 #   docker compose up -d db redis
-# The API in a container as well (needs envs/.local.env):
+# The API and the job worker in containers as well (needs envs/.local.env):
 #   docker compose --profile api up --build
 services:
   db:
@@ -48,6 +48,27 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+
+  worker:
+    profiles: [api]
+    build: .
+    command: ['node', 'dist/worker.js']
+    env_file: envs/.local.env
+    environment:
+      NODE_ENV: local
+      JOBS_PROCESS: worker
+      DB_HOST: db
+      DB_PORT: 3306
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # The image health check calls the HTTP port, which this process does not open
+    healthcheck:
+      disable: true
 
 volumes:
   db-data:
