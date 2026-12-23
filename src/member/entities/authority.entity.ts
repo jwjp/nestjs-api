@@ -49,7 +49,7 @@ export class Authority {
    */
   @Column('integer', {
     nullable: false,
-    comment: 'Menu ID',
+    comment: 'Member ID',
   })
   memberId: number;
 

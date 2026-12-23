@@ -28,16 +28,9 @@ import {
   UpdateMemberResponseDto,
   UpdateMyProfileDto,
 } from './dto/member.dto';
+import { AUTH_THROTTLE } from '../common/auth/auth-throttle';
 import { MemberAuthService } from './member-auth.service';
 import { MemberService } from './member.service';
-
-// Credential endpoints get a stricter limit than the global one
-const AUTH_THROTTLE = {
-  default: {
-    limit: () => Number(process.env.AUTH_THROTTLE_LIMIT) || 10,
-    ttl: 60000,
-  },
-};
 
 /**
  * Registered before MemberController, so /members/me is not read as /members/:id

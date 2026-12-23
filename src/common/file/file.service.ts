@@ -48,12 +48,7 @@ export class FileService {
     const { branchId, files } = uploadS3FilesDto;
 
     await this.authorityService.assertBranchAccess(member, branchId);
-
-    if (!(await this.branchService.isBranchExists({ id: branchId }))) {
-      throw new BadRequestException({
-        message: '지점이 삭제되었거나 존재하지 않습니다.',
-      });
-    }
+    await this.assertLiveBranch(branchId);
 
     if (!files?.length) {
       throw new BadRequestException({
@@ -131,6 +126,7 @@ export class FileService {
     const { branch, page, perPage } = s3FileListPageDto;
 
     await this.authorityService.assertBranchAccess(member, branch);
+    await this.assertLiveBranch(branch);
 
     const fileListResponseDto = new FileListResponseDto();
     fileListResponseDto.message = await this.fileRepository.find({
@@ -210,6 +206,23 @@ export class FileService {
         });
       });
 
+    const branchExists = await this.branchService.isBranchExists({
+      id: file.branchId,
+    });
+    if (!branchExists) {
+      throw new NotFoundException({
+        message: '파일이 존재하지 않습니다.',
+      });
+    }
+
     return file;
+  }
+
+  private async assertLiveBranch(branchId: number): Promise<void> {
+    if (!(await this.branchService.isBranchExists({ id: branchId }))) {
+      throw new BadRequestException({
+        message: '지점이 삭제되었거나 존재하지 않습니다.',
+      });
+    }
   }
 }

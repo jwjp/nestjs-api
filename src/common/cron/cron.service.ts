@@ -62,18 +62,6 @@ export class CronService {
     return this.scheduler.getTimeouts();
   }
 
-  handleCron() {
-    this.logger.debug('Task Called', this.handleCron.name);
-  }
-
-  handleInterval() {
-    this.logger.debug('Task Called by interval', this.handleInterval.name);
-  }
-
-  handleTimeout() {
-    this.logger.debug('Task Called by timeout', this.handleTimeout.name);
-  }
-
   /**
    * Uploads log files to S3 and empties each one only after its upload succeeds<br/>
    * A file over 10MB is skipped with a Slack message<br/>

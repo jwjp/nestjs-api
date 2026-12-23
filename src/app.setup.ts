@@ -1,7 +1,6 @@
 import { ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import * as cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AuthFilter } from './common/auth/auth.filter';
 import { globalMiddleware } from './common/auth/auth.middleware';
@@ -51,9 +50,6 @@ export function configureApp(app: NestExpressApplication): void {
 
   // Trust only the configured proxy
   app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
-
-  // Use cookies
-  app.use(cookieParser());
 
   // Pre-processing & logging
   app.use(globalMiddleware);

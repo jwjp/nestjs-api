@@ -167,6 +167,30 @@ describe('Files (e2e)', () => {
         .set(...bearer(admin.token))
         .expect(200);
     });
+
+    it('hides files once the branch is removed', async () => {
+      const gone = await createBranch(ctx);
+      const file = await uploadedFile(gone.id);
+      await ctx.db.getRepository(Branch).softDelete(gone.id);
+
+      await upload(admin.token, gone.id).expect(400);
+      await ctx
+        .http()
+        .get(`/files?branch=${gone.id}`)
+        .set(...bearer(admin.token))
+        .expect(400);
+      await ctx
+        .http()
+        .get(`/files/${file.id}`)
+        .set(...bearer(admin.token))
+        .expect(404);
+      await ctx
+        .http()
+        .delete(`/files/${file.id}`)
+        .set(...bearer(admin.token))
+        .expect(404);
+      expect(ctx.s3.objects.has(file.path)).toBe(true);
+    });
   });
 
   describe('read', () => {
