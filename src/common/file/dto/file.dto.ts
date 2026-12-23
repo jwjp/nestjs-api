@@ -134,4 +134,5 @@ export class FileListResponseDto extends PartialType(ResponseDto) {
   request: string;
   timestamp: string;
   message: File[];
+  total?: number;
 }

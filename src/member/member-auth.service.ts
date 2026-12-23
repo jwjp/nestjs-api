@@ -13,8 +13,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { randomUUID } from 'crypto';
 import { Repository } from 'typeorm';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { EmailService } from '../common/chat/email.service';
 import { RolesEnum } from '../common/auth/roles.enum';
+import { DomainEvents } from '../common/realtime/domain-events';
 import {
   ChangePasswordDto,
   EmailResultDto,
@@ -51,6 +53,7 @@ export class MemberAuthService {
     private readonly configService: ConfigService,
     private readonly emailService: EmailService,
     private readonly memberService: MemberService,
+    private readonly events: EventEmitter2,
     @Inject(Logger) private readonly logger: LoggerService,
   ) {}
 
@@ -171,6 +174,10 @@ export class MemberAuthService {
       { id: memberId },
       revokedSessions(),
     );
+
+    if (affected) {
+      this.events.emit(DomainEvents.sessionRevoked, { memberId });
+    }
 
     const updateMemberResponseDto: UpdateMemberResponseDto =
       new UpdateMemberResponseDto();
@@ -364,6 +371,10 @@ export class MemberAuthService {
       { id: memberId },
       { password: await bcrypt.hash(password, 10), ...revokedSessions() },
     );
+
+    if (affected) {
+      this.events.emit(DomainEvents.sessionRevoked, { memberId });
+    }
 
     const updateMemberResponseDto: UpdateMemberResponseDto =
       new UpdateMemberResponseDto();

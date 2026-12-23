@@ -14,11 +14,20 @@ import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ProxyThrottlerGuard } from './common/auth/proxy-throttler.guard';
 import { HttpCacheInterceptor } from './common/auth/http-cache.interceptor';
 import { CacheModule } from '@nestjs/cache-manager';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { FileModule } from './common/file/file.module';
+import { JobModule } from './common/jobs/job.module';
+import { RealtimeModule } from './common/realtime/realtime.module';
+import { REDIS, RedisModule } from './common/redis/redis.module';
+import { RedisHttpCache } from './common/redis/redis-http-cache';
+import { RedisThrottlerStorage } from './common/redis/redis-throttler.storage';
 import { JwtModule } from '@nestjs/jwt';
 import { AuthGuard } from './common/auth/auth.guard';
+import { MenuGuard } from './common/auth/menu.guard';
 import { AuthInterceptor } from './common/auth/auth.interceptor';
 import { Member } from './member/entities/member.entity';
+import { Authority } from './member/entities/authority.entity';
+import Redis from 'ioredis';
 
 // A short secret can be guessed offline from any issued token
 const jwtSecret = Joi.string()
@@ -51,6 +60,10 @@ const jwtSecret = Joi.string()
           DB_PASSWORD: Joi.string().required(),
           DB_ENTITIES: Joi.string().required(),
           DB_CHARSET: Joi.string().required(),
+
+          // Redis (rate limits, HTTP cache, background jobs)
+          REDIS_HOST: Joi.string().required(),
+          REDIS_PORT: Joi.number().required(),
 
           // JSON Web Token
           JWT_ACCESS_SECRET_KEY: jwtSecret,
@@ -135,21 +148,40 @@ const jwtSecret = Joi.string()
       logger: new TypeOrmLogger('all'),
       maxQueryExecutionTime: 1000,
     }),
-    ThrottlerModule.forRoot([
-      {
-        ttl: Number(process.env.THROTTLE_TTL_MS) || 10000,
-        limit: Number(process.env.THROTTLE_LIMIT) || 10,
-      },
-    ]),
-    CacheModule.register({ ttl: 2000, max: 10 }),
+    RedisModule,
+    ThrottlerModule.forRootAsync({
+      inject: [REDIS],
+      useFactory: (redis: Redis) => ({
+        throttlers: [
+          {
+            ttl: Number(process.env.THROTTLE_TTL_MS) || 10000,
+            limit: Number(process.env.THROTTLE_LIMIT) || 10,
+          },
+        ],
+        storage: new RedisThrottlerStorage(redis),
+      }),
+    }),
+    CacheModule.registerAsync({
+      imports: [RedisModule],
+      inject: [RedisHttpCache],
+      useFactory: (cache: RedisHttpCache) => ({
+        stores: [cache],
+        ttl: 2000,
+      }),
+    }),
+    EventEmitterModule.forRoot(),
     JwtModule.register({}),
-    // AuthGuard loads the member on every request
-    TypeOrmModule.forFeature([Member]),
+    // AuthGuard loads the member, and MenuGuard reads authority rows
+    TypeOrmModule.forFeature([Member, Authority]),
     ServeStaticModule.forRoot({
       rootPath: 'files',
       serveRoot: '',
       renderPath: 'files',
     }),
+    // JobModule before the modules that enqueue, and after RedisModule,
+    // so workers close before the shared connection
+    JobModule,
+    RealtimeModule,
     FileModule,
     CronModule,
     MemberModule,
@@ -164,6 +196,10 @@ const jwtSecret = Joi.string()
     {
       provide: APP_GUARD,
       useClass: AuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: MenuGuard,
     },
     {
       provide: APP_INTERCEPTOR,

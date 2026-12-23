@@ -1,3 +1,4 @@
+import { randomBytes } from 'crypto';
 import { DataSource } from 'typeorm';
 import {
   signUp,
@@ -109,12 +110,14 @@ describe('Platform (e2e)', () => {
   describe('credential throttling', () => {
     it('limits repeated login attempts', async () => {
       process.env.AUTH_THROTTLE_LIMIT = '3';
+      const bucket = randomBytes(8).toString('hex');
       try {
         const statuses: number[] = [];
         for (let attempt = 0; attempt < 4; attempt += 1) {
           const { status } = await ctx
             .http()
             .post('/members/login')
+            .set('x-test-bucket', bucket)
             .send({ loginId: 'throttled', password: 'Wr0ng!Passw0rd' });
           statuses.push(status);
         }
@@ -127,12 +130,14 @@ describe('Platform (e2e)', () => {
 
     it('limits repeated login ID checks', async () => {
       process.env.AUTH_THROTTLE_LIMIT = '3';
+      const bucket = randomBytes(8).toString('hex');
       try {
         const statuses: number[] = [];
         for (let attempt = 0; attempt < 4; attempt += 1) {
           const { status } = await ctx
             .http()
             .post('/members/duplicated/id')
+            .set('x-test-bucket', bucket)
             .send({ loginId: 'takenid' });
           statuses.push(status);
         }

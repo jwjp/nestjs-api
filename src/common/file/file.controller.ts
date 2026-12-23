@@ -15,6 +15,7 @@ import { FilesInterceptor } from '@nestjs/platform-express';
 import {
   AuthenticatedMember,
   CurrentMember,
+  MenuLink,
   Roles,
 } from '../auth/auth.decorator';
 import { FileService } from './file.service';
@@ -35,6 +36,7 @@ const MAX_ORIGINAL_NAME_LENGTH = 255;
  */
 @ApiTags('Files')
 @Roles('admin', 'user')
+@MenuLink('/files')
 @Controller('files')
 export class FileController {
   constructor(private readonly fileService: FileService) {}

@@ -1,12 +1,19 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import {
   DiskHealthIndicator,
   HealthCheckService as healthCheck,
+  HealthIndicatorService,
   MemoryHealthIndicator,
   TypeOrmHealthIndicator,
 } from '@nestjs/terminus';
+import Redis from 'ioredis';
 import { SlackService } from '../chat/slack.service';
 import { ConfigService } from '@nestjs/config';
+import { REDIS } from '../redis/redis.module';
 
 @Injectable()
 export class HealthCheckService {
@@ -17,6 +24,8 @@ export class HealthCheckService {
     private readonly disk: DiskHealthIndicator,
     private readonly memory: MemoryHealthIndicator,
     private readonly slackService: SlackService,
+    private readonly healthIndicator: HealthIndicatorService,
+    @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
   async healthCheck() {
@@ -29,6 +38,16 @@ export class HealthCheckService {
             thresholdPercent: 0.9,
           }),
         () => this.memory.checkRSS('memory', 4 * 1024 * 1024 * 1024),
+        () =>
+          this.healthIndicator
+            .check('redis')
+            .attempt(async () => {
+              const pong = await this.redis.ping();
+              if (pong !== 'PONG') {
+                throw new Error('redis ping failed');
+              }
+            })
+            .withTimeout(3000),
       ]);
 
       return 'OK';

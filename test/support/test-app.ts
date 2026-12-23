@@ -25,6 +25,7 @@ export interface TestContext {
   http: () => ReturnType<typeof request>;
   db: DataSource;
   mails: SentMail[];
+  slack: string[];
   s3: {
     objects: Map<string, { body: Buffer; contentType: string }>;
     failNextPut: boolean;
@@ -38,6 +39,7 @@ export interface TestContext {
  */
 export async function createTestApp(): Promise<TestContext> {
   const mails: SentMail[] = [];
+  const slack: string[] = [];
   const s3: TestContext['s3'] = {
     objects: new Map(),
     failNextPut: false,
@@ -53,7 +55,12 @@ export async function createTestApp(): Promise<TestContext> {
       },
     })
     .overrideProvider(SlackService)
-    .useValue({ sendSlack: async () => ({ result: 'ok' }) })
+    .useValue({
+      sendSlack: async (_webhook: string, _channel: string, text: string) => {
+        slack.push(text);
+        return { result: 'ok' };
+      },
+    })
     .overrideProvider(S3Service)
     .useValue({
       putObjectFiles: async (input) => {
@@ -86,13 +93,14 @@ export async function createTestApp(): Promise<TestContext> {
     logger: false,
   });
   configureApp(app);
-  await app.init();
+  await app.listen(0, '127.0.0.1');
 
   return {
     app,
     http: () => request(app.getHttpServer()),
     db: app.get(DataSource),
     mails,
+    slack,
     s3,
     close: () => app.close(),
   };
@@ -170,11 +178,14 @@ export async function createBranch(ctx: TestContext): Promise<Branch> {
   } as Branch);
 }
 
-export async function createMenu(ctx: TestContext): Promise<Menu> {
+export async function createMenu(
+  ctx: TestContext,
+  link?: string,
+): Promise<Menu> {
   const title = uniqueId('menu');
   return ctx.db.getRepository(Menu).save({
     title,
-    link: title,
+    link: link ?? title,
     seq: 1,
     isShow: true,
   } as unknown as Menu);
