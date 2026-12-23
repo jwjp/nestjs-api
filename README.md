@@ -42,7 +42,7 @@ The e2e run drops and recreates the `api_e2e` schema through the migrations. Set
 | Refresh tokens | Stored as a digest and usable once. Store the `refreshToken` returned by `POST /members/refresh`. Each member has one active refresh token, so a new login replaces the previous one. |
 | Email verification | Only records `emailValidateAt`. It does not grant anything by itself. |
 | Roles | Set with `PATCH /members/:id/role` by an administrator. Only a verified member can become an administrator, and nobody can change their own role or remove themselves. |
-| Branch authority | `AuthorityService.assertBranchAccess` limits regular members to their granted branches. The file API uses it; call it the same way from new branch-scoped services. |
+| Branch authority | `AuthorityService.assertBranchAccess` limits regular members to their granted branches. The file API uses it and rejects a branch that was removed. Call it the same way from new branch-scoped services. |
 | Menu authority | Stored and returned by `GET /members/me` for building navigation, but not enforced by the API, because menus do not map to routes yet. |
 
 ### Installed Packages
@@ -53,7 +53,7 @@ The e2e run drops and recreates the `api_e2e` schema through the migrations. Set
 | Database          | `@nestjs/typeorm`, `typeorm`, `mysql2`                                               |
 | Validation        | `class-transformer`, `class-validator`, `joi`                                        |
 | Logging           | `nest-winston`, `winston`                                                            |
-| Authentication    | `@nestjs/jwt` `cookie-parser`, `@types/cookie-parser`                                |
+| Authentication    | `@nestjs/jwt`                                                                        |
 | Scheduling        | `@nestjs/schedule`                                                                   |
 | Health check      | `@nestjs/terminus`, `@nestjs/axios`, `axios`                                         |
 | Messaging         | `nodemailer`, `@types/nodemailer`                                                    |

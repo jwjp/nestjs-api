@@ -82,6 +82,11 @@ describe('Platform (e2e)', () => {
     it('keeps the root route public', async () => {
       await ctx.http().get('/').expect(200);
     });
+
+    it('checks the database without calling this process over HTTP', async () => {
+      const { body } = await ctx.http().get('/cron/health-check').expect(200);
+      expect(body.message).toBe('OK');
+    });
   });
 
   describe('security headers', () => {
@@ -111,6 +116,24 @@ describe('Platform (e2e)', () => {
             .http()
             .post('/members/login')
             .send({ loginId: 'throttled', password: 'Wr0ng!Passw0rd' });
+          statuses.push(status);
+        }
+        expect(statuses.at(-1)).toBe(429);
+        expect(statuses.slice(0, 3)).not.toContain(429);
+      } finally {
+        process.env.AUTH_THROTTLE_LIMIT = '100000';
+      }
+    });
+
+    it('limits repeated login ID checks', async () => {
+      process.env.AUTH_THROTTLE_LIMIT = '3';
+      try {
+        const statuses: number[] = [];
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          const { status } = await ctx
+            .http()
+            .post('/members/duplicated/id')
+            .send({ loginId: 'takenid' });
           statuses.push(status);
         }
         expect(statuses.at(-1)).toBe(429);

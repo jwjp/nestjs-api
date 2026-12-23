@@ -38,6 +38,8 @@ import {
   UpdateMemberRoleDto,
 } from './dto/member.dto';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { AUTH_THROTTLE } from '../common/auth/auth-throttle';
 import { ResponseDto, ResponseErrorDto } from '../common/auth/response.dto';
 
 @ApiTags('Members')
@@ -65,6 +67,7 @@ export class MemberController {
    */
   @ApiOperation({ security: [], summary: 'Sign up' })
   @Public()
+  @Throttle(AUTH_THROTTLE)
   @Post()
   async signUp(@Body() signUpDto: SignUpDto): Promise<SignUpResponseDto> {
     return await this.memberService.signUp(signUpDto);
@@ -107,6 +110,7 @@ export class MemberController {
    */
   @ApiOperation({ security: [], summary: 'Check login ID duplicate' })
   @Public()
+  @Throttle(AUTH_THROTTLE)
   @Post('/duplicated/id')
   @HttpCode(HttpStatus.OK)
   idDuplicatedId(
@@ -123,6 +127,7 @@ export class MemberController {
    */
   @ApiOperation({ security: [], summary: 'Check email duplicate' })
   @Public()
+  @Throttle(AUTH_THROTTLE)
   @Post('/duplicated/email')
   @HttpCode(HttpStatus.OK)
   idDuplicated(

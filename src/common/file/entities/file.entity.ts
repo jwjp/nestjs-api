@@ -1,14 +1,19 @@
+import { ApiHideProperty } from '@nestjs/swagger';
 import {
   Column,
   CreateDateColumn,
   DeleteDateColumn,
   Entity,
+  Index,
+  ManyToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { Branch } from '../../../member/entities/branch.entity';
 import { FileStorageEnum } from '../file.enum';
 
 @Entity()
+@Index('BRANCH_LIST', ['branchId', 'id'])
 export class File {
   /**
    * File primary key<br/>
@@ -66,14 +71,14 @@ export class File {
   size: number;
 
   /**
-   * Storage type (s3, disk)
+   * Storage type
    * @example 's3'
    */
   @Column('enum', {
     enum: FileStorageEnum,
     default: 's3',
     nullable: false,
-    comment: 'Storage type (s3, disk)',
+    comment: 'Storage type',
   })
   storage: FileStorageEnum;
 
@@ -140,4 +145,12 @@ export class File {
     default: null,
   })
   deletedAt: Date | null = null;
+
+  /**
+   * A hard delete of the branch is refused while files remain.
+   * Soft delete does not remove the rows, and the file API hides them.
+   */
+  @ApiHideProperty()
+  @ManyToOne(() => Branch, { onDelete: 'RESTRICT' })
+  branch: Branch;
 }

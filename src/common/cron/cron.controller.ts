@@ -1,8 +1,9 @@
-import { Controller, Get, Inject, Logger, LoggerService } from '@nestjs/common';
+import { Controller, Get } from '@nestjs/common';
 import { Public, Roles } from '../auth/auth.decorator';
 import { CronService } from './cron.service';
 import { Cron } from '@nestjs/schedule';
 import { HealthCheck } from '@nestjs/terminus';
+import { SkipThrottle } from '@nestjs/throttler';
 import { HealthCheckService } from './health-check.service';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PutObjectCommandOutput } from '@aws-sdk/client-s3';
@@ -13,7 +14,6 @@ export class CronController {
   constructor(
     private readonly cronService: CronService,
     private readonly healthCheckService: HealthCheckService,
-    @Inject(Logger) private readonly logger: LoggerService,
   ) {}
 
   /**
@@ -34,27 +34,13 @@ export class CronController {
     );
   }
 
-  // @Cron('0 */1 * * * *', { name: 'cronTask' })
-  handleCron() {
-    this.cronService.handleCron();
-  }
-
-  // @Interval('intervalTask', 30000)
-  handleInterval() {
-    this.cronService.handleInterval();
-  }
-
-  // @Timeout('timeoutTask', 5000)
-  handleTimeout() {
-    this.cronService.handleTimeout();
-  }
-
   /**
-   * Health check feature provided by the nestjs/terminus package<br/>
-   * Checks http/db ping plus memory/disk usage
+   * Database, disk, and memory. Probes are not rate limited, and this
+   * process does not call itself over HTTP.
    */
   @ApiOperation({ security: [] })
   @Public()
+  @SkipThrottle()
   @Get('health-check')
   @HealthCheck()
   async healthCheck() {

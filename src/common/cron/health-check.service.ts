@@ -2,7 +2,6 @@ import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import {
   DiskHealthIndicator,
   HealthCheckService as healthCheck,
-  HttpHealthIndicator,
   MemoryHealthIndicator,
   TypeOrmHealthIndicator,
 } from '@nestjs/terminus';
@@ -14,7 +13,6 @@ export class HealthCheckService {
   constructor(
     private readonly configService: ConfigService,
     private readonly health: healthCheck,
-    private readonly http: HttpHealthIndicator,
     private readonly db: TypeOrmHealthIndicator,
     private readonly disk: DiskHealthIndicator,
     private readonly memory: MemoryHealthIndicator,
@@ -24,19 +22,13 @@ export class HealthCheckService {
   async healthCheck() {
     try {
       await this.health.check([
-        () =>
-          this.http.pingCheck(
-            'http',
-            `http://localhost:${Number(process.env.PORT) || 3000}`,
-            { timeout: 60 },
-          ),
-        () => this.db.pingCheck('database', { timeout: 60 }),
+        () => this.db.pingCheck('database', { timeout: 3000 }),
         () =>
           this.disk.checkStorage('storage', {
-            path: '/',
-            thresholdPercent: 0.9, // Alert when 90% of storage is allocated
+            path: process.cwd(),
+            thresholdPercent: 0.9,
           }),
-        () => this.memory.checkRSS('memory', 4 * 1024 * 1024 * 1024), // Alert when memory usage exceeds 4GB
+        () => this.memory.checkRSS('memory', 4 * 1024 * 1024 * 1024),
       ]);
 
       return 'OK';
