@@ -43,6 +43,8 @@ services:
       REDIS_PORT: 6379
     ports:
       - '127.0.0.1:3000:3000'
+    volumes:
+      - logs:/app/logs
     depends_on:
       db:
         condition: service_healthy
@@ -61,6 +63,9 @@ services:
       DB_PORT: 3306
       REDIS_HOST: redis
       REDIS_PORT: 6379
+    # The daily upload runs here and reads the API's log files too
+    volumes:
+      - logs:/app/logs
     depends_on:
       db:
         condition: service_healthy
@@ -72,3 +77,4 @@ services:
 
 volumes:
   db-data:
+  logs:
